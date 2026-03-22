@@ -6,5 +6,6 @@ export default interface StopGroupDetails {
 	canonicalSlug: string;
 	lastUpdatedAt: Date;
 	directions: StopDirection[];
+	servedRoutes: string[];
 	trainStationSlug: string | null;
 }

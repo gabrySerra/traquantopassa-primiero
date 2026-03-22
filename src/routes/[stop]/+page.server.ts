@@ -1,10 +1,12 @@
 import * as stopsService from '$lib/server/stops-service';
 import * as tripsService from '$lib/server/trips-service';
+import * as routesService from '$lib/server/routes-service';
 import { error } from '@sveltejs/kit';
 import type StopGroupDetails from '$lib/StopGroupDetails';
 import { getStationForStop } from '$lib/server/stops-stations-mapping';
 import type { StopDirection } from '$lib/StopDirection';
 import * as logger from '$lib/logger';
+import { mapRouteIdsToRoutes } from '$lib/routes-helper';
 
 export async function load({ params }) {
 	const slug = params.stop;
@@ -16,6 +18,8 @@ export async function load({ params }) {
 
 	const directions: StopDirection[] = [];
 	let cacheTime;
+	const allRoutes = await routesService.getRoutes();
+	const servedRoutes = mapRouteIdsToRoutes(stopGroup.routeIds, allRoutes).map(r => r.name);
 
 	try {
 		// Gather results for all directions in parallel
@@ -69,6 +73,7 @@ export async function load({ params }) {
 			canonicalSlug: stopGroup.slugs[0],
 			lastUpdatedAt: cacheTime,
 			directions: mergedDirections,
+			servedRoutes,
 			trainStationSlug: getStationForStop(stopGroup.slugs[0])
 		} satisfies StopGroupDetails as StopGroupDetails // TODO: ???
 	};

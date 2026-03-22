@@ -12,7 +12,22 @@ const cache = new NodeCache({
 	stdTTL: 24 * 60 * 60 // 24 hours
 });
 
-const stopGroupsCacheKey = 'stop-groups';
+const stopGroupsCacheKey = 'stop-groups-v7';
+
+const excludedTowns = new Set([
+	'lamon',
+	'castel ivano',
+	'levico terme',
+	'ospedaletto',
+	'pergine valsugana',
+	'villa agnedo',
+	'voltago agordino'
+]);
+
+const hybridGroupingTowns = new Set([
+	'imer',
+	'mezzano'
+]);
 
 // Gets auto-updated whenever the stopGroups cache expires
 let stopNamesCache: Record<number, string> = {};
@@ -32,7 +47,7 @@ export async function getStopGroups() {
 
 	// Fetch routes from area 5 first to filter stops
 	const area5Routes = await routesService.getRoutes();
-	const area5RouteIds = new Set(area5Routes.map(r => r.id));
+	const area5RouteIds = new Set(area5Routes.map(r => Number(r.id)));
 
 	// Fetch stops from the API
 	const apiStops = await api.getStops();
@@ -42,16 +57,23 @@ export async function getStopGroups() {
 	// Group stops by name
 	for (const apiStop of apiStops) {
 		// Filter: only include stops that are served by at least one route from area 5
-		const hasArea5Route = apiStop.routes.some(r => area5RouteIds.has(r.routeId));
+		const hasArea5Route = apiStop.routes.some(r => area5RouteIds.has(Number(r.routeId)));
 		if (!hasArea5Route) {
 			continue;
 		}
 
 		const code = getCode(apiStop);
-		const stop = createStop(apiStop);
 
-		// Populate stop names cache
+		// Keep names for all area-5 stops, including towns excluded from homepage lists,
+		// because trip stopTimes can still pass through those intermediate stops.
 		newStopNamesCache[apiStop.stopId] = customStopNames[code] ?? apiStop.stopName;
+
+		const normalizedTown = normalizeTown(apiStop.town || '');
+		if (excludedTowns.has(normalizedTown.toLowerCase())) {
+			continue;
+		}
+
+		const stop = createStop(apiStop);
 
 		// Find existing stop group with the same stop code
 		const existing = stopGroups.find(sg =>
@@ -60,20 +82,12 @@ export async function getStopGroups() {
 
 		if (existing) {
 			existing.stops.push(stop);
-			for (const r of apiStop.routes) {
-				if (!existing.routeIds.includes(r.routeId)) {
-					existing.routeIds.push(r.routeId);
-				}
-			}
+			addArea5RouteIds(existing.routeIds, apiStop.routes, area5RouteIds);
 			existing.coordinates = calculateCoordinates(existing.stops);
 		} else {
 			const stopGroup = createStopGroup(code, apiStop);
 			stopGroup.stops.push(stop);
-			for (const r of apiStop.routes) {
-				if (!stopGroup.routeIds.includes(r.routeId)) {
-					stopGroup.routeIds.push(r.routeId);
-				}
-			}
+			addArea5RouteIds(stopGroup.routeIds, apiStop.routes, area5RouteIds);
 			stopGroup.coordinates = calculateCoordinates(stopGroup.stops);
 			stopGroups.push(stopGroup);
 		}
@@ -95,8 +109,52 @@ export async function getStopGroupBySlug(slug: string) {
 }
 
 function getCode(apiStop: api.ApiStop) {
+	const baseCode = apiStop.stopCode.replace(/[^0-9]/g, '');
+
+	// Feltre uses many alphanumeric variants with the same numeric prefix (5010).
+	// Split hospital and station into dedicated groups instead of collapsing all into one.
+	if (apiStop.town?.toLowerCase() === 'feltre') {
+		const normalizedName = apiStop.stopName.toLowerCase();
+		if (normalizedName.includes('ospedale')) {
+			return '5010OSP';
+		}
+		if (normalizedName.includes('staz')) {
+			return '5010STA';
+		}
+	}
+
+	// Hybrid rule: split by meaningful stop name for selected towns
+	// to expose all distinct stops.
+	if (hybridGroupingTowns.has(apiStop.town?.toLowerCase() || '')) {
+		const significantName = getSignificantStopName(apiStop.stopName, apiStop.town);
+		if (significantName) {
+			return `${baseCode}-${slugify(significantName)}`;
+		}
+	}
+
 	// Keep only digits prefix
-	return apiStop.stopCode.replace(/[^0-9]/g, '');
+	return baseCode;
+}
+
+function getSignificantStopName(stopName: string, town: string): string {
+	const escapedTown = town.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+	return stopName
+		.normalize('NFD')
+		.replace(/[\u0300-\u036f]/g, '')
+		.replace(new RegExp(`^${escapedTown}[\\s.\\-,:;]*`, 'i'), '')
+		.replace(/[.]/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
+}
+
+function slugify(value: string): string {
+	return value
+		.toLowerCase()
+		.normalize('NFD')
+		.replace(/[\u0300-\u036f]/g, '')
+		.replace(/[^a-z0-9]+/g, '-')
+		.replace(/^-+|-+$/g, '');
 }
 
 function createStop(apiStop: api.ApiStop): Stop {
@@ -143,4 +201,20 @@ function calculateCoordinates(stops: Stop[]) {
 		latitude: lat,
 		longitude: lon
 	} as Coordinates;
+}
+
+function addArea5RouteIds(
+	targetRouteIds: number[],
+	stopRoutes: { routeId: number }[],
+	area5RouteIds: Set<number>
+) {
+	for (const r of stopRoutes) {
+		const routeId = Number(r.routeId);
+		if (!Number.isFinite(routeId) || !area5RouteIds.has(routeId)) {
+			continue;
+		}
+		if (!targetRouteIds.includes(routeId)) {
+			targetRouteIds.push(routeId);
+		}
+	}
 }

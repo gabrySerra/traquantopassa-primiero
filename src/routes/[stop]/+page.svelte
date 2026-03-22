@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { PUBLIC_BASE_URL } from '$env/static/public';
+	import { page } from '$app/state';
 	import Trip from './Trip.svelte';
 	import FooterNavigation from '$lib/components/FooterNavigation.svelte';
 	import { onMount, setContext } from 'svelte';
@@ -17,6 +17,7 @@
 	let showMore = $state(data.details.directions.length < 2);
 	let limit = $derived(showMore ? 15 : 5);
 	let showMoreInProgress = $state(false);
+	let hasTrips = $derived(details.directions.some(direction => direction.trips.length > 0));
 
 	const tripState: ExpandedTripState = {
 		id: null
@@ -47,7 +48,7 @@
 
 <svelte:head>
 	<title>{details.name}</title>
-	<link rel="canonical" href="{PUBLIC_BASE_URL}/{details.canonicalSlug}" />
+	<link rel="canonical" href="{page.url.origin}/{details.canonicalSlug}" />
 </svelte:head>
 
 <header>
@@ -67,6 +68,18 @@
 </header>
 
 <main>
+	{#if details.servedRoutes.length > 0}
+		<div class="mt-6 flex flex-wrap justify-center gap-2">
+			{#each details.servedRoutes as routeName (routeName)}
+				<span class="rounded-sm bg-neutral-800 px-2 py-1 text-sm font-semibold">{routeName}</span>
+			{/each}
+		</div>
+	{/if}
+
+	{#if !hasTrips}
+		<div class="mt-10 text-center">Nessun autobus previsto per oggi</div>
+	{/if}
+
 	{#each details.directions as direction}
 		<div class="mt-10 flex flex-col">
 			{#if direction.name && details.directions.length > 1}
@@ -102,8 +115,6 @@
 						Mostra altri {direction.trips.length - limit}
 					</button>
 				{/if}
-			{:else}
-				<div class="text-center">Nessun autobus previsto per oggi</div>
 			{/if}
 		</div>
 	{/each}

@@ -26,10 +26,10 @@
 
 		<StopFavoriteButton stopCode={stop.code} className="pl-2 shrink-0" />
 	</div>
-	<div class="mt-4 flex gap-2 flex-wrap">
+	<div class="mt-4 flex flex-wrap gap-2">
 		{#each mapRouteIdsToRoutes(stop.routeIds, routes) as route (route.id)}
 			<div
-				class="w-7 h-7 shrink-0 flex justify-center items-center font-semibold text-base rounded-sm select-none"
+				class="h-7 min-w-8 px-1.5 shrink-0 inline-flex items-center justify-center whitespace-nowrap rounded-sm text-sm font-semibold leading-none select-none"
 				style="background-color: {route.color}"
 			>
 				{route.name}

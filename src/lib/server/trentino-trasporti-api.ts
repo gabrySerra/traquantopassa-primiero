@@ -71,6 +71,10 @@ export async function getStops() {
 		signal: AbortSignal.timeout(10 * 1000)
 	});
 
+	if (!res.ok) {
+		throw new Error(`API returned ${res.status} ${res.statusText} for ${path}`);
+	}
+
 	let data: ApiStop[] = await res.json();
 
 	logger.info(`Fetched stops in ${elapsed(start)} ms`);
@@ -91,6 +95,10 @@ export async function getRoutes() {
 		signal: AbortSignal.timeout(10 * 1000)
 	});
 
+	if (!res.ok) {
+		throw new Error(`API returned ${res.status} ${res.statusText} for ${path}`);
+	}
+
 	const data: ApiRoute[] = await res.json();
 
 	logger.info(`Fetched routes in ${elapsed(start)} ms`);
@@ -110,6 +118,10 @@ export async function getTrips(stopId: number, limit: number, type: 'U' | 'E') {
 		},
 		signal: AbortSignal.timeout(6 * 1000)
 	});
+
+	if (!res.ok) {
+		throw new Error(`API returned ${res.status} ${res.statusText} for ${path}`);
+	}
 
 	const data: ApiTrip[] = await res.json();
 

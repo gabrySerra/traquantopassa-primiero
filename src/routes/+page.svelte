@@ -3,7 +3,6 @@
 	import { slide } from 'svelte/transition';
 	import StopBlock from './StopBlock.svelte';
 	import type { StopGroup } from '$lib/StopGroup';
-	import type { Route } from '$lib/Route';
 
 	import { onMount } from 'svelte';
 	import {
@@ -16,48 +15,51 @@
 	let { data } = $props();
 
 	let searchTerm = $state('');
-	let selectedRoute = $state('');
+	let selectedRouteId = $state('');
 	let selectedTown = $state('');
 
 	let showGeolocationButton = $state(false);
 	let loadingGeolocationData = $state(false);
 	let distances: Map<string, number> = $state(new Map());
 
-	// Pure function: takes all inputs as parameters, returns filtered stops
-	function filterStops(
-		stops: StopGroup[],
-		routes: Route[],
-		dist: Map<string, number>,
-		term: string,
-		town: string,
-		route: string
-	): StopGroup[] {
-		let result = [...stops].sort(
-			(a, b) => (dist.get(a.code) ?? Infinity) - (dist.get(b.code) ?? Infinity)
-		);
-
-		if (town !== '') {
-			result = result.filter(s => s.town === town);
-		}
-
-		if (route !== '') {
-			const r = routes.find(x => x.name === route);
-			if (r) {
-				result = result.filter(s => s.routeIds.includes(r.id));
-			}
-		}
-
-		const t = term.trim().toLowerCase();
-		if (t !== '') {
-			result = result.filter(s => {
-				return s.name.toLowerCase().includes(t)
-					|| (s.town && s.town.toLowerCase().includes(t))
-					|| s.slugs.some(sl => sl.toLowerCase().includes(t));
-			});
-		}
-
-		return result;
+	function normalizeText(value: string): string {
+		return value
+			.toLowerCase()
+			.normalize('NFD')
+			.replace(/[\u0300-\u036f]/g, '')
+			.trim();
 	}
+
+	const sortedStops = $derived.by(() => {
+		return [...data.stops].sort(
+			(a, b) => (distances.get(a.code) ?? Infinity) - (distances.get(b.code) ?? Infinity)
+		);
+	});
+
+	const filteredStops = $derived.by(() => {
+		const normalizedTerm = normalizeText(searchTerm);
+		const routeId = selectedRouteId ? Number(selectedRouteId) : null;
+
+		return sortedStops.filter((stop: StopGroup) => {
+			if (selectedTown && stop.town !== selectedTown) {
+				return false;
+			}
+
+			if (routeId !== null && !stop.routeIds.includes(routeId)) {
+				return false;
+			}
+
+			if (!normalizedTerm) {
+				return true;
+			}
+
+			const byName = normalizeText(stop.name).includes(normalizedTerm);
+			const byTown = normalizeText(stop.town || '').includes(normalizedTerm);
+			const bySlug = stop.slugs.some(slug => normalizeText(slug).includes(normalizedTerm));
+
+			return byName || byTown || bySlug;
+		});
+	});
 
 	onMount(async () => {
 		distances = computeStopsDistances(data.stops);
@@ -89,11 +91,11 @@
 
 	export const snapshot = {
 		capture: () => ({
-			searchTerm, selectedRoute, selectedTown
+			searchTerm, selectedRouteId, selectedTown
 		}),
 		restore: (values) => {
 			searchTerm = values.searchTerm;
-			selectedRoute = values.selectedRoute;
+			selectedRouteId = values.selectedRouteId;
 			selectedTown = values.selectedTown;
 		}
 	};
@@ -122,33 +124,26 @@
 				bind:value={selectedTown}
 				class="w-full basis-1/2 py-2 px-3.5 rounded-md bg-neutral-800 text-neutral-100 focus:outline-2 focus:outline-neutral-700">
 				<option value="">Tutti i paesi</option>
-				<option value="Canal San Bovo">Canal San Bovo</option>
-				<option value="Feltre">Feltre</option>
-				<option value="Fiera di Primiero">Fiera di Primiero</option>
-				<option value="Imer">Imer</option>
-				<option value="Mezzano">Mezzano</option>
-				<option value="Primiero San Martino di Castrozza">Primiero San Martino di Castrozza</option>
-				<option value="Sagron Mis">Sagron Mis</option>
-				<option value="Siror">Siror</option>
-				<option value="Tonadico">Tonadico</option>
-				<option value="Transacqua">Transacqua</option>
+				{#each data.towns as town}
+					<option value={town}>{town}</option>
+				{/each}
 			</select>
 		</div>
 
 		<div class="mt-3 flex gap-x-4 gap-y-3">
 			<select
-				bind:value={selectedRoute}
+				bind:value={selectedRouteId}
 				class="w-full py-2 px-3.5 rounded-md bg-neutral-800 text-neutral-100 focus:outline-2 focus:outline-neutral-700">
 				<option value="">Tutte le linee</option>
-				{#each data.routes as route (route.name)}
-					<option value={route.name}>{route.name} - {route.longName}</option>
+				{#each data.routes as route (route.id)}
+					<option value={String(route.id)}>{route.name} - {route.longName}</option>
 				{/each}
 			</select>
 		</div>
 
-		{#if searchTerm || selectedRoute || selectedTown}
+		{#if searchTerm || selectedRouteId || selectedTown}
 			<button class="w-full mt-4 px-3.5 py-2 rounded-md bg-neutral-800 hover:bg-neutral-700"
-							onclick={() => { searchTerm = ''; selectedRoute = ''; selectedTown = ''; }}>
+							onclick={() => { searchTerm = ''; selectedRouteId = ''; selectedTown = ''; }}>
 				❌ Rimuovi filtri
 			</button>
 		{/if}
@@ -168,7 +163,7 @@
 		{/if}
 
 		<div class="mt-4 text-lg grid sm:grid-cols-2 gap-4">
-			{#each filterStops(data.stops, data.routes, distances, searchTerm, selectedTown, selectedRoute) as stop, i (`${stop.code}-${stop.slugs[0] ?? ''}-${i}`)}
+			{#each filteredStops as stop, i (`${stop.code}-${stop.slugs[0] ?? ''}-${i}`)}
 				<StopBlock {stop} routes={data.routes} />
 			{/each}
 		</div>

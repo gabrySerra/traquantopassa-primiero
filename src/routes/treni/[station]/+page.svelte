@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { PUBLIC_BASE_URL } from '$env/static/public';
+	import { page } from '$app/state';
 	import Train from './Train.svelte';
 	import FooterNavigation from '$lib/components/FooterNavigation.svelte';
 	import { onMount } from 'svelte';
@@ -40,7 +40,7 @@
 
 <svelte:head>
 	<title>Stazione di { details.name }</title>
-	<link rel="canonical" href="{ PUBLIC_BASE_URL }/treni/{ details.canonicalSlug }" />
+	<link rel="canonical" href="{ page.url.origin }/treni/{ details.canonicalSlug }" />
 </svelte:head>
 
 <header>

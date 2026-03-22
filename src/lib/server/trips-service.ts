@@ -18,6 +18,13 @@ const tripsCacheDurationSeconds = 29;
 const defaultLimit = 15;
 const outdatedDataThresholdMillis = 1000 * 60 * 5;
 
+function formatTime(date: Date): string {
+	const hours = String(date.getHours()).padStart(2, '0');
+	const minutes = String(date.getMinutes()).padStart(2, '0');
+	const seconds = String(date.getSeconds()).padStart(2, '0');
+	return `${hours}:${minutes}:${seconds}`;
+}
+
 export async function getTrips(stop: Stop): Promise<CachedItem<StopDirection[]>> {
 	const stopId = stop.id;
 

@@ -1,5 +1,8 @@
 export default {
 	'20125': 'stazione',
+	'5010STA': 'feltrestazione',
+	'5010OSP': 'feltreospedale',
+	'5130-istituto-s-croce': 'scroce',
 	'25045': 'valoni',
 	'25015': 'scienze',
 	'25055': 'povo1',
